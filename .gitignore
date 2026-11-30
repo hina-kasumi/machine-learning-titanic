@@ -1,0 +1,19 @@
+# Python-generated files
+__pycache__/
+*.py[oc]
+build/
+dist/
+wheels/
+*.egg-info
+
+# Virtual environments
+.venv
+.envrc
+
+# Downloaded datasets
+data/
+
+.idea/
+
+.agents/state/*
+!.agents/state/templates/
