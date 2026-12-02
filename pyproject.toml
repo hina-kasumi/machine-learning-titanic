@@ -8,7 +8,10 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "joblib>=1.6.0",
     "kagglehub>=1.0.3",
+    "pandas>=3.1.1",
+    "scikit-learn>=1.9.1",
 ]
 
 [project.scripts]
@@ -17,3 +20,9 @@ titanic = "titanic:main"
 [build-system]
 requires = ["uv_build>=0.13.10,<0.14.0"]
 build-backend = "uv_build"
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "ruff>=0.17.6",
+]
