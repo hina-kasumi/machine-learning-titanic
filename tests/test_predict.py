@@ -8,13 +8,16 @@ import pandas as pd
 import pytest
 
 from titanic.data import load_test_data, load_train_data
-from titanic.evaluate import build_id3_pipeline
+from titanic.evaluate import build_id3_pipeline, build_nb_pipeline
 from titanic.predict import (
     SUBMISSION_COLUMNS,
     generate_predictions,
     load_model,
     run_prediction,
     validate_submission,
+)
+from titanic.predict import (
+    main as predict_main,
 )
 from titanic.train import save_model
 
@@ -67,3 +70,28 @@ def test_run_prediction_creates_valid_csv(tmp_path: Path) -> None:
     assert list(written.columns) == ["PassengerId", "Survived"]
     assert len(written) == 418
     assert written.equals(submission)
+
+
+def test_run_prediction_with_nb_pipeline_and_cli(tmp_path: Path) -> None:
+    X_train, y_train = load_train_data()
+    nb_pipeline = build_nb_pipeline(age_bins=4, fare_bins=4, alpha=1.0)
+    nb_pipeline.fit(X_train.iloc[:120], y_train.iloc[:120])
+    model_path = save_model(nb_pipeline, tmp_path / "nb.joblib")
+    output_csv = tmp_path / "reports" / "submission_naive_bayes.csv"
+
+    predict_main(
+        [
+            "--model",
+            "naive_bayes",
+            "--data-dir",
+            "data",
+            "--model-path",
+            str(model_path),
+            "--output",
+            str(output_csv),
+        ]
+    )
+
+    assert output_csv.is_file()
+    written = pd.read_csv(output_csv)
+    validate_submission(written, reference_path="data/gender_submission.csv")

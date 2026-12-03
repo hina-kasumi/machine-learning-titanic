@@ -1,7 +1,9 @@
-"""Nạp mô hình ID3 đã huấn luyện, dự đoán tập test và xuất file submission."""
+"""Nạp mô hình đã huấn luyện (ID3 hoặc Categorical Naive Bayes), dự đoán tập test và xuất submission."""
 
 from __future__ import annotations
 
+import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 import joblib
@@ -9,9 +11,10 @@ import pandas as pd
 from sklearn.pipeline import Pipeline
 
 from titanic.data import DEFAULT_DATA_DIR, ID_COLUMN, TARGET_COLUMN, load_test_data
-from titanic.train import DEFAULT_MODEL_PATH
+from titanic.train import DEFAULT_MODEL_PATH, DEFAULT_NB_MODEL_PATH
 
 DEFAULT_SUBMISSION_PATH = Path("reports/submission_decision_tree.csv")
+DEFAULT_NB_SUBMISSION_PATH = Path("reports/submission_naive_bayes.csv")
 SUBMISSION_COLUMNS: tuple[str, str] = (ID_COLUMN, TARGET_COLUMN)
 
 
@@ -108,12 +111,59 @@ def run_prediction(
     return submission
 
 
-def main() -> None:
+def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(
+        description="Nạp mô hình Titanic đã huấn luyện và xuất file submission."
+    )
+    parser.add_argument(
+        "--model",
+        choices=("id3", "naive_bayes"),
+        default="id3",
+        help="Chọn mô hình mặc định cần nạp (mặc định: id3).",
+    )
+    parser.add_argument(
+        "--data-dir",
+        type=Path,
+        default=DEFAULT_DATA_DIR,
+        help="Thư mục chứa test.csv và gender_submission.csv.",
+    )
+    parser.add_argument(
+        "--model-path",
+        type=Path,
+        default=None,
+        help="Đường dẫn file mô hình .joblib.",
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=None,
+        help="Đường dẫn file CSV đầu ra.",
+    )
+    return parser.parse_args(argv)
+
+
+def main(argv: Sequence[str] | None = None) -> None:
     """Entry point CLI tạo file submission từ mô hình đã huấn luyện."""
-    submission = run_prediction()
+    args = _parse_args(argv)
+    default_model = (
+        DEFAULT_NB_MODEL_PATH if args.model == "naive_bayes" else DEFAULT_MODEL_PATH
+    )
+    default_output = (
+        DEFAULT_NB_SUBMISSION_PATH
+        if args.model == "naive_bayes"
+        else DEFAULT_SUBMISSION_PATH
+    )
+    model_path = args.model_path if args.model_path is not None else default_model
+    output_path = args.output if args.output is not None else default_output
+
+    submission = run_prediction(
+        data_dir=args.data_dir,
+        model_path=model_path,
+        output_path=output_path,
+    )
     survived_count = int(submission[TARGET_COLUMN].sum())
     print(
-        f"Đã tạo {DEFAULT_SUBMISSION_PATH} ({len(submission)} dòng, "
+        f"Đã tạo {output_path} ({len(submission)} dòng, "
         f"{survived_count} dự đoán sống sót)."
     )
 

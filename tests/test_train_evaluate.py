@@ -18,7 +18,12 @@ from titanic.evaluate import (
     evaluate_models,
     save_metrics_report,
 )
-from titanic.train import run_training, train_and_tune
+from titanic.train import (
+    run_nb_training,
+    run_training,
+    train_and_tune,
+    train_and_tune_nb,
+)
 
 
 def _small_titanic_subset(n_rows: int = 80) -> tuple[pd.DataFrame, pd.Series]:
@@ -149,3 +154,67 @@ def test_run_training_persists_model_and_metrics(tmp_path: Path) -> None:
     assert np.array_equal(loaded_model.predict(X), best_model.predict(X))
     loaded_json = json.loads(metrics_path.read_text(encoding="utf-8"))
     assert loaded_json["n_samples"] == report["n_samples"]
+
+
+def test_train_and_tune_nb_selects_best_model() -> None:
+    X, y = _small_titanic_subset(90)
+    small_grid = {
+        "preprocessor__age_bins": [3, 4],
+        "preprocessor__fare_bins": [3],
+        "classifier__alpha": [0.5, 1.0],
+        "classifier__fit_prior": [True, False],
+    }
+
+    best_model, report = train_and_tune_nb(
+        X, y, param_grid=small_grid, n_splits=3, random_state=42, n_jobs=1
+    )
+
+    preds = best_model.predict(X.iloc[:10])
+    assert set(preds.tolist()).issubset({0, 1})
+    assert report["tuning"]["method"] == "GridSearchCV"
+    assert report["tuning"]["n_candidates"] == 8
+    assert report["model_summary"]["n_classes"] == 2
+    assert report["model_summary"]["n_features"] == 10
+    assert "categorical_nb" in report["models"]
+    assert "decision_tree_id3" in report["models"]
+    assert "baseline_dummy_most_frequent" in report["models"]
+    assert (
+        abs(
+            report["tuning"]["best_cv_accuracy"]
+            - report["models"]["categorical_nb"]["metrics"]["accuracy"]["mean"]
+        )
+        < 1e-12
+    )
+
+
+def test_run_nb_training_persists_model_and_metrics(tmp_path: Path) -> None:
+    model_path = tmp_path / "models" / "nb.joblib"
+    metrics_path = tmp_path / "reports" / "nb_metrics.json"
+    tiny_grid = {
+        "preprocessor__age_bins": [4],
+        "preprocessor__fare_bins": [4],
+        "classifier__alpha": [0.5, 1.0],
+        "classifier__fit_prior": [True],
+    }
+
+    best_model, report = run_nb_training(
+        data_dir="data",
+        model_path=model_path,
+        metrics_path=metrics_path,
+        param_grid=tiny_grid,
+        n_splits=3,
+        random_state=42,
+        n_jobs=1,
+        id3_model_path=None,
+    )
+
+    assert model_path.is_file()
+    assert metrics_path.is_file()
+
+    loaded_model = joblib.load(model_path)
+    X, _ = _small_titanic_subset(15)
+    assert np.array_equal(loaded_model.predict(X), best_model.predict(X))
+    loaded_json = json.loads(metrics_path.read_text(encoding="utf-8"))
+    assert loaded_json["n_samples"] == report["n_samples"]
+    assert "categorical_nb" in loaded_json["models"]
+    assert "decision_tree_id3" in loaded_json["models"]
