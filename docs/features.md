@@ -61,12 +61,12 @@ Module [`src/titanic/features.py`](../src/titanic/features.py) thực hiện **f
 
 **Giải thích từng đoạn code & lý do thiết kế tại chỗ:**
 
-1. **Đoạn 1 — Chuẩn hóa đầu vào và trích danh xưng bằng regex (dòng 32):**
+1. **Đoạn 1 — Chuẩn hóa đầu vào và trích danh xưng bằng regex (dòng 32–34):**
    - `names.fillna("").astype(str).str.extract(r",\s*([^\.]+)\.", expand=False)`
    - Điền `""` cho giá trị thiếu rồi ép kiểu chuỗi trước khi dùng biểu thức chính quy `,\s*([^\.]+)\.` để bắt phần chữ ngay sau dấu `,` (bỏ qua khoảng trắng sau dấu phẩy) cho đến trước dấu `.` đầu tiên.
    - `expand=False` giúp trả về `pd.Series` 1 chiều thay vì `pd.DataFrame` 1 cột.
 
-2. **Đoạn 2 — Chuẩn hóa alias và gộp nhóm hiếm (dòng 33–34):**
+2. **Đoạn 2 — Chuẩn hóa alias và gộp nhóm hiếm (dòng 35–36):**
    - `extracted.fillna("").str.strip().replace(TITLE_ALIASES)` biến các chuỗi không khớp regex (đang là `NaN`) thành `""`, cắt khoảng trắng dư hai đầu và thay `"Mlle"`, `"Ms"` → `"Miss"`, `"Mme"` → `"Mrs"`.
    - `normalized.where(normalized.isin(COMMON_TITLES), "Rare")` giữ lại 4 danh xưng trong `COMMON_TITLES`, mọi giá trị còn lại (gồm cả `"Dr"`, `"Rev"`, hoặc `""` khi không trích được) đều đổi thành `"Rare"`.
    - *Lý do thiết kế:* Dữ liệu Titanic có nhiều danh xưng xuất hiện rất ít lần; gộp chúng thành `"Rare"` giúp tránh phân mảnh nhánh quá nhỏ khi cây ID3 chia theo `Title`. *(Suy đoán dựa trên mục tiêu rời rạc hóa cho ID3 ở docstring đầu file.)*
@@ -213,26 +213,25 @@ prep = TitanicDiscretePreprocessor(age_bins=3, fare_bins=4)
 
 **Giải thích từng đoạn code & lý do thiết kế tại chỗ:**
 
-1. **Đoạn 1 — Chuẩn bị dữ liệu an toàn và lưu metadata (dòng 71–78):**
+1. **Đoạn 1 — Chuẩn bị dữ liệu an toàn và lưu metadata (dòng 110–116):**
    - `del y` khẳng định không dùng nhãn để tránh target leakage.
-   - `df = X.copy()` đảm bảo không làm biến đổi DataFrame gốc của người gọi.
-   - Lưu `self.feature_names_in_`, trích `titles = extract_title(df["Name"])`, và ép kiểu số cho `Pclass`, `Age`, `Fare` với `errors="coerce"`.
+   - Lưu `self.feature_names_in_`, trích `titles = extract_title(X["Name"])`, và ép kiểu số cho `Pclass`, `Age`, `Fare` với `errors="coerce"`.
 
-2. **Đoạn 2 — Học `embarked_mode_` (dòng 80–81):**
-   - Lấy giá trị xuất hiện nhiều nhất (`mode()`) của `df["Embarked"].dropna().astype(str)`. Nếu cột toàn `NaN` thì fallback về `"S"`.
+2. **Đoạn 2 — Học `embarked_mode_` trong `_fit_imputers` (dòng 175–178):**
+   - Lấy giá trị xuất hiện nhiều nhất (`mode()`) của `embarked.dropna().astype(str)`. Nếu cột toàn `NaN` thì fallback về `"S"`.
    - *Lý do thiết kế:* `Embarked` là biến phân loại chỉ thiếu rất ít dòng; chọn `"S"` làm fallback vì Southampton là cảng phổ biến nhất trong bài toán Titanic. *(Suy đoán về lý do chọn hằng số `"S"`.)*
 
-3. **Đoạn 3 — Học `global_fare_median_` và `fare_medians_` theo `Pclass` (dòng 83–89):**
+3. **Đoạn 3 — Học `global_fare_median_` và `fare_medians_` theo `Pclass` (dòng 180–186):**
    - Tính trung vị `Fare` chung (`0.0` nếu rỗng) và trung vị `Fare` theo từng hạng vé `Pclass`.
    - *Lý do thiết kế:* Giá vé giữa hạng 1, 2, 3 chênh lệch rất lớn, nên điền thiếu `Fare` theo `Pclass` sát thực tế hơn dùng trung vị toàn bộ tàu.
 
-4. **Đoạn 4 — Học 3 tầng trung vị cho `Age` (dòng 91–99):**
+4. **Đoạn 4 — Học 3 tầng trung vị cho `Age` (dòng 188–198):**
    - `global_age_median_`: trung vị tuổi toàn tập `train` (fallback `0.0`).
    - `age_title_medians_`: trung vị tuổi theo `Title` (ví dụ `Master` là bé trai nên tuổi nhỏ hơn hẳn `Mr`).
    - `age_group_medians_`: trung vị tuổi theo cặp `(Title, Pclass)`.
    - *Lý do thiết kế:* Tuổi phụ thuộc mạnh vào cả danh xưng (`Title`) lẫn tầng lớp vé (`Pclass`, hành khách hạng 1 thường lớn tuổi hơn hạng 3 ở cùng danh xưng), đồng thời vẫn có tầng fallback theo `Title` và toàn cục nếu một tổ hợp `(Title, Pclass)` hiếm không có dữ liệu tuổi hợp lệ trên `train`.
 
-5. **Đoạn 5 — Điền thiếu trên `train` rồi mới tính ngưỡng rời rạc hóa (dòng 101–106):**
+5. **Đoạn 5 — Điền thiếu trên `train` rồi mới tính ngưỡng rời rạc hóa (dòng 120–124):**
    - Gọi `self._fill_age(age, titles, pclass)` và `self._fill_fare(fare, pclass)` trước khi gọi `_compute_quantile_edges(..., self.age_bins)` và `_compute_quantile_edges(..., self.fare_bins)`.
    - *Lý do thiết kế:* Khi `transform` chạy, `Age` và `Fare` được điền thiếu trước rồi mới cắt bin; tính ngưỡng quantile trên dữ liệu đã điền thiếu giúp phân bố các bin ở `fit` nhất quán với dữ liệu thực sự đi qua `_apply_bin_edges` ở `transform`.
 
@@ -274,28 +273,28 @@ prep = TitanicDiscretePreprocessor(age_bins=3, fare_bins=3).fit(df_train)
 
 **Giải thích từng đoạn code & lý do thiết kế tại chỗ:**
 
-1. **Đoạn 1 — Kiểm tra trạng thái fit và điền thiếu `Age`, `Fare` (dòng 110–116):**
+1. **Đoạn 1 — Kiểm tra trạng thái fit và điền thiếu `Age`, `Fare` (dòng 128–137):**
    - `check_is_fitted(self)` kiểm tra các thuộc tính hậu tố `_` đã tồn tại chưa; nếu chưa gọi `fit`, ném `NotFittedError`.
-   - Sao chép `X`, trích `titles = extract_title(df["Name"])`, ép `pclass_num` sang số, rồi gọi `self._fill_age(...)` và `self._fill_fare(...)`.
+   - Trích `titles = extract_title(X["Name"])`, ép `pclass_num` sang số, rồi gọi `self._fill_age(...)` và `self._fill_fare(...)`.
    - *Lý do thiết kế:* Không tính bất kỳ thống kê nào từ `X` khi `transform`, nên biến đổi cả lô hay từng dòng riêng lẻ luôn cho kết quả giống hệt nhau (chống data leakage từ `val`/`test`).
 
-2. **Đoạn 2 — Tạo đặc trưng gia đình `FamilyGroup` và `IsAlone` (dòng 118–126):**
+2. **Đoạn 2 — Tạo đặc trưng gia đình qua `_build_family_features` (dòng 75–85, 139):**
    - Ép `SibSp`, `Parch` sang số nguyên, giá trị thiếu điền `0`, rồi tính `family_size = sibsp + parch + 1` (cộng `1` cho chính hành khách).
    - Khởi tạo `family_group` toàn `"Small"`, sau đó dùng `.where(family_size > 1, "Alone")` (những dòng `<= 1` thành `"Alone"`) và `.where(family_size <= 4, "Large")` (những dòng `> 4` thành `"Large"`). Kết quả chia 3 mức: `1` → `"Alone"`, `2..4` → `"Small"`, `>= 5` → `"Large"`.
-   - `is_alone = np.where(family_size == 1, "1", "0")`.
+   - `is_alone = pd.Series(np.where(family_size == 1, "1", "0"), index=df.index)`.
 
-3. **Đoạn 3 — Tạo đặc trưng cabin `HasCabin` và `Deck` (dòng 127–129):**
-   - `cabin_clean = df["Cabin"].fillna("").astype(str).str.strip()`: đồng nhất `None`/`NaN`, `""` và chuỗi toàn khoảng trắng về `""`.
+3. **Đoạn 3 — Tạo đặc trưng cabin qua `_build_cabin_features` (dòng 88–96, 140):**
+   - `cabin_clean = cabin.fillna("").astype(str).str.strip()`: đồng nhất `None`/`NaN`, `""` và chuỗi toàn khoảng trắng về `""`.
    - `has_cabin`: `"1"` nếu `cabin_clean != ""`, ngược lại `"0"`.
    - `deck`: lấy ký tự đầu tiên viết hoa (`cabin_clean.str[0].str.upper()`) nếu có cabin (ví dụ `"b12"` → `"B"`, `"C85"` → `"C"`), ngược lại gán `"Unknown"`.
    - *Lý do thiết kế:* Cột `Cabin` thiếu rất nhiều và mỗi số phòng cụ thể quá rời rạc; chỉ giữ lại thông tin có cabin hay không (`HasCabin`) và tầng boong (`Deck`) giúp giảm nhiễu và giữ số nhánh hợp lý cho ID3. *(Suy đoán dựa trên đặc trưng cột `Cabin` và thiết kế cho ID3.)*
 
-4. **Đoạn 4 — Chuẩn hóa `Pclass`, `Sex`, `Embarked` về chuỗi sạch (dòng 131–146):**
+4. **Đoạn 4 — Chuẩn hóa `Pclass`, `Sex`, `Embarked` qua `_clean_text_column` (dòng 64–72, 141–152):**
    - `pclass_str`: nếu `NaN` trả về `"Unknown"`, ngược lại ép `int(v)` rồi `str(...)` (tránh trường hợp số thực như `1.0` thành `"1.0"`).
-   - `sex_str`: `NaN` → `"Unknown"`, cắt khoảng trắng, hạ chữ thường (nên `" MALE "` → `"male"`, `"Unknown"` → `"unknown"`), chuỗi rỗng `""` → `"unknown"`.
-   - `embarked_str`: `NaN` → `self.embarked_mode_`, cắt khoảng trắng, chuỗi rỗng `""` → `self.embarked_mode_`.
+   - `Sex`: gọi `_clean_text_column(X["Sex"], "Unknown", lowercase=True)` (`NaN` → `"Unknown"`, cắt khoảng trắng, hạ chữ thường, chuỗi rỗng `""` → `"unknown"`).
+   - `Embarked`: gọi `_clean_text_column(X["Embarked"], self.embarked_mode_)` (`NaN` → `self.embarked_mode_`, cắt khoảng trắng, chuỗi rỗng `""` → `self.embarked_mode_`).
 
-5. **Đoạn 5 — Gộp bảng kết quả, rời rạc hóa `AgeBand`/`FareBand` và sắp xếp cột (dòng 148–163):**
+5. **Đoạn 5 — Gộp bảng kết quả, rời rạc hóa `AgeBand`/`FareBand` và sắp xếp cột (dòng 145–160):**
    - Tạo `result` với `index=df.index` để giữ nguyên chỉ số dòng của `X`, gọi `_apply_bin_edges` cho `age_filled` và `fare_filled`.
    - Trả về `result.loc[:, list(OUTPUT_FEATURES)]` để đảm bảo đúng thứ tự 10 cột và loại bỏ các cột thô không dùng tiếp như `Name`, `Ticket`, `Cabin`, `SibSp`, `Parch`, `Age`, `Fare`.
 
@@ -353,9 +352,9 @@ names = prep.get_feature_names_out()
 
 **Giải thích từng đoạn code & lý do thiết kế tại chỗ:**
 
-1. **Đoạn 1 — Tạo chuỗi fallback theo `Pclass` (dòng 171–175):**
+1. **Đoạn 1 — Tạo chuỗi fallback theo `Pclass` (dòng 201–207):**
    - `pclass.map(...)`: với mỗi phần tử `c` hợp lệ (`pd.notna(c)`), tra cứu `self.fare_medians_.get(float(c), self.global_fare_median_)`; nếu `c` bị `NaN`, dùng luôn `self.global_fare_median_`.
-2. **Đoạn 2 — Điền hai tầng (dòng 176):**
+2. **Đoạn 2 — Điền hai tầng (dòng 208):**
    - `fare.fillna(fallback).fillna(self.global_fare_median_)`: giữ nguyên giá vé gốc nếu không thiếu; nếu thiếu thì lấy `fallback` theo `Pclass`, và phòng thủ thêm một lần `.fillna(self.global_fare_median_)` để chắc chắn không còn `NaN`.
 
 **Ví dụ Input → Output mẫu (với `fare_medians_ = {1.0: 150.0, 3.0: 11.5}`, `global_fare_median_ = 30.0`):**
@@ -380,9 +379,9 @@ names = prep.get_feature_names_out()
 
 **Giải thích từng đoạn code & lý do thiết kế tại chỗ:**
 
-1. **Đoạn 1 — Đường rẽ nhanh khi không có giá trị thiếu (dòng 179–180):**
+1. **Đoạn 1 — Đường rẽ nhanh khi không có giá trị thiếu (dòng 213–214):**
    - `if age.notna().all(): return age`: bỏ qua hoàn toàn vòng lặp tra cứu nếu cả cột `age` đều hợp lệ.
-2. **Đoạn 2 — Tra cứu từ điển 3 tầng cho từng dòng (dòng 181–189):**
+2. **Đoạn 2 — Tra cứu từ điển 3 tầng cho từng dòng (dòng 215–223):**
    - Duyệt `zip(titles, pclass, strict=True)`:
      - Tầng 1: tra `(str(t), float(c))` trong `self.age_group_medians_` (nếu `c` là `NaN`, truyền khóa giả `("", np.nan)` để chắc chắn trượt tầng 1).
      - Tầng 2: nếu không có ở tầng 1, tra `self.age_title_medians_.get(str(t), self.global_age_median_)`.

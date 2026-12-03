@@ -87,12 +87,14 @@ Dữ liệu được lưu tại thư mục `data/` (được bỏ qua trong `.gi
 │   └── titanic/
 │       ├── __init__.py              # Entry point `main` cho script `titanic`
 │       ├── __main__.py              # Cho phép chạy `python -m titanic`
+│       ├── _discrete.py             # Helper nội bộ chuẩn hóa/kiểm tra dữ liệu rời rạc
 │       ├── data.py                  # Đọc và kiểm tra hợp lệ train.csv / test.csv
 │       ├── dataset.py               # Hàm & CLI tải dữ liệu competition qua kagglehub
 │       ├── evaluate.py              # Đánh giá 5-fold StratifiedKFold (ID3, NB, Dummy)
 │       ├── features.py              # Feature engineering & rời rạc hóa chống data leakage
 │       ├── id3.py                   # Thuật toán ID3 thuần (Entropy, Information Gain)
 │       ├── naive_bayes.py           # Thuật toán Categorical Naive Bayes thuần (Laplace)
+│       ├── pipelines.py             # Cấu hình ModelSpec và hàm dựng Pipeline theo mô hình
 │       ├── predict.py               # Nạp model, dự đoán test.csv và kiểm tra submission
 │       └── train.py                 # GridSearchCV chọn siêu tham số và lưu model/metrics
 ├── tests/

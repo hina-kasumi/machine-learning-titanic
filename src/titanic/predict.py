@@ -11,10 +11,14 @@ import pandas as pd
 from sklearn.pipeline import Pipeline
 
 from titanic.data import DEFAULT_DATA_DIR, ID_COLUMN, TARGET_COLUMN, load_test_data
-from titanic.train import DEFAULT_MODEL_PATH, DEFAULT_NB_MODEL_PATH
+from titanic.pipelines import (
+    DEFAULT_ID3_MODEL_PATH as DEFAULT_MODEL_PATH,
+)
+from titanic.pipelines import (
+    DEFAULT_ID3_SUBMISSION_PATH as DEFAULT_SUBMISSION_PATH,
+)
+from titanic.pipelines import get_model_spec
 
-DEFAULT_SUBMISSION_PATH = Path("reports/submission_decision_tree.csv")
-DEFAULT_NB_SUBMISSION_PATH = Path("reports/submission_naive_bayes.csv")
 SUBMISSION_COLUMNS: tuple[str, str] = (ID_COLUMN, TARGET_COLUMN)
 
 
@@ -142,19 +146,12 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
+def main(argv: Sequence[str] | None = None) -> int:
     """Entry point CLI tạo file submission từ mô hình đã huấn luyện."""
     args = _parse_args(argv)
-    default_model = (
-        DEFAULT_NB_MODEL_PATH if args.model == "naive_bayes" else DEFAULT_MODEL_PATH
-    )
-    default_output = (
-        DEFAULT_NB_SUBMISSION_PATH
-        if args.model == "naive_bayes"
-        else DEFAULT_SUBMISSION_PATH
-    )
-    model_path = args.model_path if args.model_path is not None else default_model
-    output_path = args.output if args.output is not None else default_output
+    spec = get_model_spec(args.model)
+    model_path = args.model_path if args.model_path is not None else spec.model_path
+    output_path = args.output if args.output is not None else spec.submission_path
 
     submission = run_prediction(
         data_dir=args.data_dir,
@@ -166,7 +163,8 @@ def main(argv: Sequence[str] | None = None) -> None:
         f"Đã tạo {output_path} ({len(submission)} dòng, "
         f"{survived_count} dự đoán sống sót)."
     )
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

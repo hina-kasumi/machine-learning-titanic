@@ -16,14 +16,18 @@ from sklearn.model_selection import StratifiedKFold, cross_validate
 from sklearn.pipeline import Pipeline
 
 from titanic.data import DEFAULT_DATA_DIR, load_train_data
-from titanic.features import TitanicDiscretePreprocessor
-from titanic.id3 import ID3Classifier
-from titanic.naive_bayes import CategoricalNBClassifier
+from titanic.pipelines import (
+    DEFAULT_ID3_METRICS_PATH as DEFAULT_METRICS_PATH,
+)
+from titanic.pipelines import (
+    DEFAULT_NB_METRICS_PATH,
+    MODEL_SPECS,
+    build_id3_pipeline,
+    build_nb_pipeline,
+)
 
 DEFAULT_N_SPLITS = 5
 DEFAULT_RANDOM_STATE = 42
-DEFAULT_METRICS_PATH = Path("reports/decision_tree_metrics.json")
-DEFAULT_NB_METRICS_PATH = Path("reports/naive_bayes_metrics.json")
 METRIC_NAMES: tuple[str, ...] = ("accuracy", "precision", "recall", "f1", "roc_auc")
 
 
@@ -33,58 +37,6 @@ def create_cv(
 ) -> StratifiedKFold:
     """Tạo bộ chia StratifiedKFold cố định random_state để tái lập kết quả."""
     return StratifiedKFold(n_splits=n_splits, shuffle=True, random_state=random_state)
-
-
-def build_id3_pipeline(
-    age_bins: int = 4,
-    fare_bins: int = 4,
-    max_depth: int | None = None,
-    min_samples_split: int = 2,
-    min_info_gain: float = 0.0,
-) -> Pipeline:
-    """Tạo Pipeline gồm tiền xử lý rời rạc hóa Titanic và bộ phân loại ID3."""
-    return Pipeline(
-        steps=[
-            (
-                "preprocessor",
-                TitanicDiscretePreprocessor(age_bins=age_bins, fare_bins=fare_bins),
-            ),
-            (
-                "classifier",
-                ID3Classifier(
-                    max_depth=max_depth,
-                    min_samples_split=min_samples_split,
-                    min_info_gain=min_info_gain,
-                ),
-            ),
-        ]
-    )
-
-
-def build_nb_pipeline(
-    age_bins: int = 4,
-    fare_bins: int = 4,
-    alpha: float = 1.0,
-    fit_prior: bool = True,
-    class_prior: Sequence[float] | None = None,
-) -> Pipeline:
-    """Tạo Pipeline gồm tiền xử lý rời rạc hóa Titanic và Categorical Naive Bayes."""
-    return Pipeline(
-        steps=[
-            (
-                "preprocessor",
-                TitanicDiscretePreprocessor(age_bins=age_bins, fare_bins=fare_bins),
-            ),
-            (
-                "classifier",
-                CategoricalNBClassifier(
-                    alpha=alpha,
-                    fit_prior=fit_prior,
-                    class_prior=class_prior,
-                ),
-            ),
-        ]
-    )
 
 
 def _build_scoring() -> dict[str, Any]:
@@ -197,9 +149,7 @@ def run_evaluation(
 ) -> dict[str, Any]:
     """Chạy đánh giá CV mặc định cho các mô hình đã chọn và baseline rồi lưu báo cáo JSON."""
     X, y = load_train_data(data_dir=data_dir)
-    report = evaluate_models(
-        X, y, include_id3=include_id3, include_nb=include_nb
-    )
+    report = evaluate_models(X, y, include_id3=include_id3, include_nb=include_nb)
     save_metrics_report(report, output_path=output_path)
     return report
 
@@ -229,7 +179,20 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
+def _format_accuracy_summary(report: dict[str, Any]) -> str:
+    """Tạo chuỗi tóm tắt CV Accuracy cho các mô hình có trong báo cáo."""
+    models = report["models"]
+    parts: list[str] = []
+    for spec in (MODEL_SPECS["naive_bayes"], MODEL_SPECS["id3"]):
+        if spec.report_key in models:
+            acc = models[spec.report_key]["metrics"]["accuracy"]["mean"]
+            parts.append(f"{spec.display_name} CV Accuracy: {acc:.4f}")
+    dummy_acc = models["baseline_dummy_most_frequent"]["metrics"]["accuracy"]["mean"]
+    parts.append(f"Dummy Baseline CV Accuracy: {dummy_acc:.4f}")
+    return " | ".join(parts)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Entry point CLI chạy đánh giá cross-validation mặc định."""
     args = _parse_args(argv)
     include_id3 = args.model in ("all", "id3")
@@ -245,19 +208,9 @@ def main(argv: Sequence[str] | None = None) -> None:
         include_id3=include_id3,
         include_nb=include_nb,
     )
-    parts: list[str] = []
-    if "categorical_nb" in report["models"]:
-        nb_acc = report["models"]["categorical_nb"]["metrics"]["accuracy"]["mean"]
-        parts.append(f"Categorical NB CV Accuracy: {nb_acc:.4f}")
-    if "decision_tree_id3" in report["models"]:
-        id3_acc = report["models"]["decision_tree_id3"]["metrics"]["accuracy"]["mean"]
-        parts.append(f"ID3 CV Accuracy: {id3_acc:.4f}")
-    dummy_acc = report["models"]["baseline_dummy_most_frequent"]["metrics"]["accuracy"][
-        "mean"
-    ]
-    parts.append(f"Dummy Baseline CV Accuracy: {dummy_acc:.4f}")
-    print(" | ".join(parts))
+    print(_format_accuracy_summary(report))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

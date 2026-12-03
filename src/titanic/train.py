@@ -19,30 +19,23 @@ from titanic.evaluate import (
     DEFAULT_N_SPLITS,
     DEFAULT_NB_METRICS_PATH,
     DEFAULT_RANDOM_STATE,
-    build_id3_pipeline,
-    build_nb_pipeline,
     create_cv,
     evaluate_models,
     save_metrics_report,
 )
-
-DEFAULT_MODEL_PATH = Path("models/decision_tree.joblib")
-DEFAULT_NB_MODEL_PATH = Path("models/naive_bayes.joblib")
-
-DEFAULT_PARAM_GRID: dict[str, list[Any]] = {
-    "preprocessor__age_bins": [3, 4, 5],
-    "preprocessor__fare_bins": [3, 4, 5],
-    "classifier__max_depth": [3, 4, 5, 6, None],
-    "classifier__min_samples_split": [2, 5, 10, 20],
-    "classifier__min_info_gain": [0.0, 0.005, 0.01],
-}
-
-DEFAULT_NB_PARAM_GRID: dict[str, list[Any]] = {
-    "preprocessor__age_bins": [3, 4, 5],
-    "preprocessor__fare_bins": [3, 4, 5],
-    "classifier__alpha": [0.1, 0.5, 1.0, 2.0, 5.0],
-    "classifier__fit_prior": [True, False],
-}
+from titanic.pipelines import (
+    DEFAULT_ID3_MODEL_PATH as DEFAULT_MODEL_PATH,
+)
+from titanic.pipelines import (
+    DEFAULT_ID3_PARAM_GRID as DEFAULT_PARAM_GRID,
+)
+from titanic.pipelines import (
+    DEFAULT_NB_MODEL_PATH,
+    DEFAULT_NB_PARAM_GRID,
+    build_id3_pipeline,
+    build_nb_pipeline,
+    get_model_spec,
+)
 
 
 def _run_grid_search(
@@ -77,6 +70,35 @@ def _run_grid_search(
     return best_pipeline, tuning_metadata
 
 
+def _build_id3_summary(classifier: Any) -> dict[str, Any]:
+    return {
+        "tree_depth": classifier.get_depth(),
+        "n_leaves": classifier.get_n_leaves(),
+    }
+
+
+def _build_nb_summary(classifier: Any) -> dict[str, Any]:
+    feature_names = (
+        [str(name) for name in classifier.feature_names_in_]
+        if hasattr(classifier, "feature_names_in_")
+        else [f"feature_{idx}" for idx in range(classifier.n_features_in_)]
+    )
+    return {
+        "n_classes": len(classifier.classes_),
+        "n_features": int(classifier.n_features_in_),
+        "class_counts": {
+            str(cls): int(cnt)
+            for cls, cnt in zip(
+                classifier.classes_, classifier.class_count_, strict=True
+            )
+        },
+        "n_categories_per_feature": {
+            name: len(cats)
+            for name, cats in zip(feature_names, classifier.categories_, strict=True)
+        },
+    }
+
+
 def train_and_tune(
     X: pd.DataFrame,
     y: pd.Series,
@@ -96,29 +118,14 @@ def train_and_tune(
         random_state=random_state,
         n_jobs=n_jobs,
     )
-    classifier = best_pipeline.named_steps["classifier"]
-    best_params = tuning_metadata["best_params"]
-
-    # Tạo lại pipeline cấu hình tốt nhất (chưa fit) để evaluate_models tự fit trên từng CV fold
-    eval_pipeline = build_id3_pipeline(
-        age_bins=int(best_params.get("preprocessor__age_bins", 4)),
-        fare_bins=int(best_params.get("preprocessor__fare_bins", 4)),
-        max_depth=best_params.get("classifier__max_depth"),
-        min_samples_split=int(best_params.get("classifier__min_samples_split", 2)),
-        min_info_gain=float(best_params.get("classifier__min_info_gain", 0.0)),
-    )
-
     extra_metadata = {
         "tuning": tuning_metadata,
-        "model_summary": {
-            "tree_depth": classifier.get_depth(),
-            "n_leaves": classifier.get_n_leaves(),
-        },
+        "model_summary": _build_id3_summary(best_pipeline.named_steps["classifier"]),
     }
     report = evaluate_models(
         X,
         y,
-        id3_pipeline=eval_pipeline,
+        id3_pipeline=clone(best_pipeline),
         n_splits=n_splits,
         random_state=random_state,
         extra_metadata=extra_metadata,
@@ -150,44 +157,15 @@ def train_and_tune_nb(
         random_state=random_state,
         n_jobs=n_jobs,
     )
-    classifier = best_pipeline.named_steps["classifier"]
-    best_params = tuning_metadata["best_params"]
-
-    eval_nb_pipeline = build_nb_pipeline(
-        age_bins=int(best_params.get("preprocessor__age_bins", 4)),
-        fare_bins=int(best_params.get("preprocessor__fare_bins", 4)),
-        alpha=float(best_params.get("classifier__alpha", 1.0)),
-        fit_prior=bool(best_params.get("classifier__fit_prior", True)),
-        class_prior=best_params.get("classifier__class_prior"),
-    )
-
-    feature_names = (
-        [str(name) for name in classifier.feature_names_in_]
-        if hasattr(classifier, "feature_names_in_")
-        else [f"feature_{idx}" for idx in range(classifier.n_features_in_)]
-    )
     extra_metadata = {
         "tuning": tuning_metadata,
-        "model_summary": {
-            "n_classes": len(classifier.classes_),
-            "n_features": int(classifier.n_features_in_),
-            "class_counts": {
-                str(cls): int(cnt)
-                for cls, cnt in zip(
-                    classifier.classes_, classifier.class_count_, strict=True
-                )
-            },
-            "n_categories_per_feature": {
-                name: len(cats)
-                for name, cats in zip(feature_names, classifier.categories_, strict=True)
-            },
-        },
+        "model_summary": _build_nb_summary(best_pipeline.named_steps["classifier"]),
     }
     report = evaluate_models(
         X,
         y,
         id3_pipeline=id3_pipeline,
-        nb_pipeline=eval_nb_pipeline,
+        nb_pipeline=clone(best_pipeline),
         n_splits=n_splits,
         random_state=random_state,
         extra_metadata=extra_metadata,
@@ -216,6 +194,17 @@ def _load_unfitted_reference_pipeline(model_path: str | Path | None) -> Pipeline
     return clone(loaded)
 
 
+def _save_training_artifacts(
+    best_pipeline: Pipeline,
+    report: dict[str, Any],
+    model_path: str | Path,
+    metrics_path: str | Path,
+) -> tuple[Pipeline, dict[str, Any]]:
+    save_model(best_pipeline, model_path=model_path)
+    save_metrics_report(report, output_path=metrics_path)
+    return best_pipeline, report
+
+
 def run_training(
     data_dir: str | Path = DEFAULT_DATA_DIR,
     model_path: str | Path = DEFAULT_MODEL_PATH,
@@ -235,9 +224,7 @@ def run_training(
         random_state=random_state,
         n_jobs=n_jobs,
     )
-    save_model(best_pipeline, model_path=model_path)
-    save_metrics_report(report, output_path=metrics_path)
-    return best_pipeline, report
+    return _save_training_artifacts(best_pipeline, report, model_path, metrics_path)
 
 
 def run_nb_training(
@@ -263,9 +250,7 @@ def run_nb_training(
         include_id3_comparison=True,
         id3_pipeline=id3_reference,
     )
-    save_model(best_pipeline, model_path=model_path)
-    save_metrics_report(report, output_path=metrics_path)
-    return best_pipeline, report
+    return _save_training_artifacts(best_pipeline, report, model_path, metrics_path)
 
 
 def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
@@ -305,53 +290,43 @@ def _parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
-def main(argv: Sequence[str] | None = None) -> None:
+def _format_training_summary(
+    report: dict[str, Any], primary_key: str, display_name: str
+) -> str:
+    models = report["models"]
+    primary = models[primary_key]["metrics"]
+    dummy = models["baseline_dummy_most_frequent"]["metrics"]
+    primary_summary = (
+        f"{display_name} CV Accuracy: {primary['accuracy']['mean']:.4f} "
+        f"(ROC-AUC: {primary['roc_auc']['mean']:.4f})"
+    )
+    parts = [primary_summary]
+    if primary_key != "decision_tree_id3" and "decision_tree_id3" in models:
+        id3_acc = models["decision_tree_id3"]["metrics"]["accuracy"]["mean"]
+        parts.append(f"ID3 CV Accuracy: {id3_acc:.4f}")
+    parts.append(f"Dummy CV Accuracy: {dummy['accuracy']['mean']:.4f}")
+    return " | ".join(parts)
+
+
+def main(argv: Sequence[str] | None = None) -> int:
     """Entry point CLI huấn luyện mô hình (ID3 hoặc Categorical NB) và lưu artifact."""
     args = _parse_args(argv)
-    if args.model == "naive_bayes":
-        model_path = (
-            args.model_path if args.model_path is not None else DEFAULT_NB_MODEL_PATH
-        )
-        metrics_path = (
-            args.metrics_path if args.metrics_path is not None else DEFAULT_NB_METRICS_PATH
-        )
-        _, report = run_nb_training(
-            data_dir=args.data_dir,
-            model_path=model_path,
-            metrics_path=metrics_path,
-            n_jobs=args.n_jobs,
-        )
-        nb_metrics = report["models"]["categorical_nb"]["metrics"]
-        id3_metrics = report["models"]["decision_tree_id3"]["metrics"]
-        dummy_metrics = report["models"]["baseline_dummy_most_frequent"]["metrics"]
-        print(f"Best params: {report['tuning']['best_params']}")
-        print(
-            f"Categorical NB CV Accuracy: {nb_metrics['accuracy']['mean']:.4f} "
-            f"(ROC-AUC: {nb_metrics['roc_auc']['mean']:.4f}) | "
-            f"ID3 CV Accuracy: {id3_metrics['accuracy']['mean']:.4f} | "
-            f"Dummy CV Accuracy: {dummy_metrics['accuracy']['mean']:.4f}"
-        )
-        return
-
-    model_path = args.model_path if args.model_path is not None else DEFAULT_MODEL_PATH
+    spec = get_model_spec(args.model)
+    model_path = args.model_path if args.model_path is not None else spec.model_path
     metrics_path = (
-        args.metrics_path if args.metrics_path is not None else DEFAULT_METRICS_PATH
+        args.metrics_path if args.metrics_path is not None else spec.metrics_path
     )
-    _, report = run_training(
+    runner = run_nb_training if args.model == "naive_bayes" else run_training
+    _, report = runner(
         data_dir=args.data_dir,
         model_path=model_path,
         metrics_path=metrics_path,
         n_jobs=args.n_jobs,
     )
-    id3_metrics = report["models"]["decision_tree_id3"]["metrics"]
-    dummy_metrics = report["models"]["baseline_dummy_most_frequent"]["metrics"]
     print(f"Best params: {report['tuning']['best_params']}")
-    print(
-        f"ID3 CV Accuracy: {id3_metrics['accuracy']['mean']:.4f} "
-        f"(ROC-AUC: {id3_metrics['roc_auc']['mean']:.4f}) | "
-        f"Dummy CV Accuracy: {dummy_metrics['accuracy']['mean']:.4f}"
-    )
+    print(_format_training_summary(report, spec.report_key, spec.display_name))
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())
