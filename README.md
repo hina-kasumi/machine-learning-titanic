@@ -2,29 +2,29 @@
 
 Dự án Machine Learning dự đoán khả năng sống sót của hành khách trên tàu Titanic (bài toán phân loại nhị phân với biến mục tiêu `Survived`: `0` = tử vong, `1` = sống sót), sử dụng bộ dữ liệu từ cuộc thi Kaggle **"Titanic - Machine Learning from Disaster"**.
 
-> **Hiện trạng dự án:** Đã hoàn thiện pipeline **Decision Tree (ID3 thuần: Entropy, Information Gain, chia đa nhánh)** tự cài đặt từ đầu (`src/titanic/id3.py`), kèm tiền xử lý & rời rạc hóa chống data leakage (`src/titanic/features.py`), đánh giá chéo 5-fold `StratifiedKFold` đối chiếu với `DummyClassifier` (`src/titanic/evaluate.py`), tinh chỉnh siêu tham số (`src/titanic/train.py`), tạo file submission (`src/titanic/predict.py`) và bộ unit test (`tests/`). Thuật toán còn lại (Naive Bayes) chưa triển khai.
+> **Hiện trạng dự án:** Đã hoàn thiện cả 2 pipeline tự cài đặt từ đầu: **Decision Tree (ID3 thuần)** (`src/titanic/id3.py`) và **Categorical Naive Bayes** (`src/titanic/naive_bayes.py`), kèm tiền xử lý & rời rạc hóa chống data leakage (`src/titanic/features.py`), đánh giá chéo 5-fold `StratifiedKFold` đối chiếu với `DummyClassifier` (`src/titanic/evaluate.py`), tinh chỉnh siêu tham số (`src/titanic/train.py`), tạo file submission (`src/titanic/predict.py`) và bộ unit test (`tests/`).
 
 ## Mục tiêu & Mô hình
 
 - **Mục tiêu:** Tiền xử lý dữ liệu, feature engineering, huấn luyện, đánh giá và so sánh mô hình trên tập dữ liệu Titanic.
 - **Chỉ số đánh giá:** Accuracy là chỉ số chính (theo dõi thêm Precision, Recall, F1, ROC-AUC) qua 5-fold `StratifiedKFold` (`shuffle=True, random_state=42`).
-- **Các thuật toán theo quy ước dự án:**
-  1. **Decision Tree (ID3 thuần)** *(đã triển khai)*
-  2. Naive Bayes (`GaussianNB` mặc định) *(chưa triển khai)*
-  - Baseline tham chiếu: `DummyClassifier(strategy="most_frequent")` *(đã triển khai)*
+- **Các thuật toán đã triển khai:**
+  1. **Decision Tree (ID3 thuần)** (`src/titanic/id3.py` — Entropy, Information Gain, chia đa nhánh)
+  2. **Categorical Naive Bayes thuần** (`src/titanic/naive_bayes.py` — làm mịn Laplace/Lidstone, log-sum-exp)
+  - Baseline tham chiếu: `DummyClassifier(strategy="most_frequent")`
 
-## Kết quả Cross-Validation (ID3 vs Baseline)
+## Kết quả Cross-Validation (ID3 vs Categorical Naive Bayes vs Baseline)
 
-Kết quả chạy thực tế trên `data/train.csv` (891 mẫu, 5-fold `StratifiedKFold`, `random_state=42`) với siêu tham số tốt nhất từ `GridSearchCV` (`max_depth=5`, `min_samples_split=10`, `min_info_gain=0.0`, `age_bins=4`, `fare_bins=4`):
+Kết quả chạy thực tế trên `data/train.csv` (891 mẫu, 5-fold `StratifiedKFold`, `random_state=42`) sau tinh chỉnh siêu tham số bằng `GridSearchCV`:
 
 | Mô hình | Accuracy | Precision | Recall | F1 | ROC-AUC |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | **Decision Tree (ID3)** | **0.8305 ± 0.0040** | 0.8285 ± 0.0084 | 0.7046 ± 0.0224 | 0.7612 ± 0.0104 | 0.8424 ± 0.0328 |
+| **Categorical Naive Bayes** | 0.7890 ± 0.0142 | 0.6981 ± 0.0280 | **0.7981 ± 0.0224** | 0.7441 ± 0.0112 | **0.8438 ± 0.0211** |
 | Dummy (`most_frequent`) | 0.6162 ± 0.0023 | 0.0000 ± 0.0000 | 0.0000 ± 0.0000 | 0.0000 ± 0.0000 | 0.5000 ± 0.0000 |
 
-- Mô hình tốt nhất lưu tại `models/decision_tree.joblib` (độ sâu cây: `5`, số lá: `118`).
-- Chi tiết chỉ số từng fold lưu tại `reports/decision_tree_metrics.json`.
-- File dự đoán trên `data/test.csv` lưu tại `reports/submission_decision_tree.csv` (418 dòng, 2 cột `PassengerId`, `Survived`, 148 dự đoán sống sót, khớp định dạng `data/gender_submission.csv`).
+- **Decision Tree (ID3):** siêu tham số tốt nhất `max_depth=5`, `min_samples_split=10`, `min_info_gain=0.0`, `age_bins=4`, `fare_bins=4`; lưu tại `models/decision_tree.joblib` (độ sâu cây: `5`, số lá: `118`), báo cáo tại `reports/decision_tree_metrics.json`, dự đoán `data/test.csv` tại `reports/submission_decision_tree.csv` (418 dòng, 148 dự đoán sống sót).
+- **Categorical Naive Bayes:** siêu tham số tốt nhất `alpha=5.0`, `fit_prior=False`, `age_bins=5`, `fare_bins=5`; lưu tại `models/naive_bayes.joblib`, báo cáo so sánh tại `reports/naive_bayes_metrics.json`, dự đoán `data/test.csv` tại `reports/submission_naive_bayes.csv` (418 dòng, 186 dự đoán sống sót, khớp định dạng `data/gender_submission.csv`).
 
 ## Yêu cầu môi trường
 
@@ -76,19 +76,23 @@ Dữ liệu được lưu tại thư mục `data/` (được bỏ qua trong `.gi
 ├── data/                            # Dữ liệu gốc (train.csv, test.csv, gender_submission.csv)
 ├── docs/                            # Tài liệu giải thích chi tiết các module
 ├── models/
-│   └── decision_tree.joblib         # Pipeline ID3 đã huấn luyện tốt nhất
+│   ├── decision_tree.joblib         # Pipeline ID3 đã huấn luyện tốt nhất
+│   └── naive_bayes.joblib           # Pipeline Categorical Naive Bayes tốt nhất
 ├── reports/
 │   ├── decision_tree_metrics.json   # Báo cáo chỉ số 5-fold CV (ID3 vs Dummy)
-│   └── submission_decision_tree.csv # File dự đoán trên test.csv (418 dòng)
+│   ├── naive_bayes_metrics.json     # Báo cáo chỉ số 5-fold CV (NB vs ID3 vs Dummy)
+│   ├── submission_decision_tree.csv # File dự đoán ID3 trên test.csv (418 dòng)
+│   └── submission_naive_bayes.csv   # File dự đoán Naive Bayes trên test.csv (418 dòng)
 ├── src/
 │   └── titanic/
 │       ├── __init__.py              # Entry point `main` cho script `titanic`
 │       ├── __main__.py              # Cho phép chạy `python -m titanic`
 │       ├── data.py                  # Đọc và kiểm tra hợp lệ train.csv / test.csv
 │       ├── dataset.py               # Hàm & CLI tải dữ liệu competition qua kagglehub
-│       ├── evaluate.py              # Đánh giá 5-fold StratifiedKFold + Dummy baseline
+│       ├── evaluate.py              # Đánh giá 5-fold StratifiedKFold (ID3, NB, Dummy)
 │       ├── features.py              # Feature engineering & rời rạc hóa chống data leakage
 │       ├── id3.py                   # Thuật toán ID3 thuần (Entropy, Information Gain)
+│       ├── naive_bayes.py           # Thuật toán Categorical Naive Bayes thuần (Laplace)
 │       ├── predict.py               # Nạp model, dự đoán test.csv và kiểm tra submission
 │       └── train.py                 # GridSearchCV chọn siêu tham số và lưu model/metrics
 ├── tests/
@@ -96,6 +100,7 @@ Dữ liệu được lưu tại thư mục `data/` (được bỏ qua trong `.gi
 │   ├── test_dataset.py
 │   ├── test_features.py
 │   ├── test_id3.py
+│   ├── test_naive_bayes.py
 │   ├── test_predict.py
 │   └── test_train_evaluate.py
 ├── pyproject.toml                   # Cấu hình project và dependency
@@ -107,17 +112,21 @@ Dữ liệu được lưu tại thư mục `data/` (được bỏ qua trong `.gi
 
 ## Cách chạy dự án
 
-### 1. Huấn luyện, đánh giá và tạo submission (ID3)
+### 1. Huấn luyện, đánh giá và tạo submission
 
 ```bash
-# Đánh giá Pipeline ID3 mặc định & DummyClassifier bằng 5-fold StratifiedKFold
-uv run python -m titanic.evaluate
+# Đánh giá 5-fold StratifiedKFold mặc định cho ID3, Categorical NB & DummyClassifier
+uv run python -m titanic.evaluate --model all
 
-# Tinh chỉnh siêu tham số bằng GridSearchCV, lưu model và cập nhật báo cáo JSON
-uv run python -m titanic.train
+# Tinh chỉnh siêu tham số (ID3) bằng GridSearchCV, lưu model và cập nhật báo cáo JSON
+uv run python -m titanic.train --model id3
 
-# Dự đoán data/test.csv và xuất reports/submission_decision_tree.csv
-uv run python -m titanic.predict
+# Tinh chỉnh siêu tham số (Categorical Naive Bayes) và xuất báo cáo so sánh
+uv run python -m titanic.train --model naive_bayes
+
+# Dự đoán data/test.csv cho ID3 hoặc Categorical Naive Bayes
+uv run python -m titanic.predict --model id3
+uv run python -m titanic.predict --model naive_bayes
 ```
 
 > Nếu chạy trực tiếp trong môi trường ảo mà không qua `uv`, thay `uv run python` bằng `.venv/bin/python`.
