@@ -115,15 +115,13 @@ Luôn chạy code qua `uv run ...`, không gọi `python` hay `pip` trực tiế
 
 ## Thuật toán sử dụng
 
-Chỉ dùng 4 thuật toán sau (không tự thêm thuật toán khác khi chưa được yêu cầu):
+Chỉ dùng 2 thuật toán sau (không tự thêm thuật toán khác khi chưa được yêu cầu):
 
-1. Logistic Regression
-2. Decision Tree
-3. SVM
-4. Naive Bayes
+1. Decision Tree
+2. Naive Bayes
 
 - Mỗi mô hình nằm trong một `Pipeline` riêng (preprocessor + model)
-- Logistic Regression và SVM cần scale đặc trưng số; Decision Tree không bắt buộc
+- Decision Tree không bắt buộc scale đặc trưng số
 - Naive Bayes mặc định dùng `GaussianNB`; nếu thử biến thể khác (`BernoulliNB`, `CategoricalNB`) phải ghi rõ trong plan
 - Tất cả được so sánh bằng cùng một quy trình cross-validation và cùng tập đặc trưng
 - Có thể dùng `DummyClassifier` làm mốc tham chiếu (baseline), không tính là thuật toán chính

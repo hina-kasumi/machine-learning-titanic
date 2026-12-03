@@ -2,17 +2,15 @@
 
 Dự án Machine Learning dự đoán khả năng sống sót của hành khách trên tàu Titanic (bài toán phân loại nhị phân với biến mục tiêu `Survived`: `0` = tử vong, `1` = sống sót), sử dụng bộ dữ liệu từ cuộc thi Kaggle **"Titanic - Machine Learning from Disaster"**.
 
-> **Hiện trạng dự án:** Đã hoàn thiện pipeline **Decision Tree (ID3 thuần: Entropy, Information Gain, chia đa nhánh)** tự cài đặt từ đầu (`src/titanic/id3.py`), kèm tiền xử lý & rời rạc hóa chống data leakage (`src/titanic/features.py`), đánh giá chéo 5-fold `StratifiedKFold` đối chiếu với `DummyClassifier` (`src/titanic/evaluate.py`), tinh chỉnh siêu tham số (`src/titanic/train.py`), tạo file submission (`src/titanic/predict.py`) và bộ unit test (`tests/`). Ba thuật toán còn lại (Logistic Regression, SVM, Naive Bayes) chưa triển khai.
+> **Hiện trạng dự án:** Đã hoàn thiện pipeline **Decision Tree (ID3 thuần: Entropy, Information Gain, chia đa nhánh)** tự cài đặt từ đầu (`src/titanic/id3.py`), kèm tiền xử lý & rời rạc hóa chống data leakage (`src/titanic/features.py`), đánh giá chéo 5-fold `StratifiedKFold` đối chiếu với `DummyClassifier` (`src/titanic/evaluate.py`), tinh chỉnh siêu tham số (`src/titanic/train.py`), tạo file submission (`src/titanic/predict.py`) và bộ unit test (`tests/`). Thuật toán còn lại (Naive Bayes) chưa triển khai.
 
 ## Mục tiêu & Mô hình
 
 - **Mục tiêu:** Tiền xử lý dữ liệu, feature engineering, huấn luyện, đánh giá và so sánh mô hình trên tập dữ liệu Titanic.
 - **Chỉ số đánh giá:** Accuracy là chỉ số chính (theo dõi thêm Precision, Recall, F1, ROC-AUC) qua 5-fold `StratifiedKFold` (`shuffle=True, random_state=42`).
 - **Các thuật toán theo quy ước dự án:**
-  1. Logistic Regression *(chưa triển khai)*
-  2. **Decision Tree (ID3 thuần)** *(đã triển khai)*
-  3. SVM *(chưa triển khai)*
-  4. Naive Bayes (`GaussianNB` mặc định) *(chưa triển khai)*
+  1. **Decision Tree (ID3 thuần)** *(đã triển khai)*
+  2. Naive Bayes (`GaussianNB` mặc định) *(chưa triển khai)*
   - Baseline tham chiếu: `DummyClassifier(strategy="most_frequent")` *(đã triển khai)*
 
 ## Kết quả Cross-Validation (ID3 vs Baseline)
