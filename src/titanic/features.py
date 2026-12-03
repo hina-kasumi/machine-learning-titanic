@@ -59,7 +59,7 @@ def _apply_bin_edges(values: pd.Series, edges: np.ndarray, prefix: str) -> pd.Se
     return binned.astype(str).replace("nan", f"{prefix}_Unknown")
 
 
-class TitanicDiscretePreprocessor(BaseEstimator, TransformerMixin):
+class TitanicDiscretePreprocessor(TransformerMixin, BaseEstimator):
     """Tiền xử lý và rời rạc hóa dữ liệu Titanic, học tham số hoàn toàn trên tập train."""
 
     def __init__(self, age_bins: int = 4, fare_bins: int = 4) -> None:

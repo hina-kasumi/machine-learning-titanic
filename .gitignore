@@ -19,3 +19,7 @@ data/
 
 .agents/state/*
 !.agents/state/templates/
+
+# Trained models and generated reports
+models/
+reports/

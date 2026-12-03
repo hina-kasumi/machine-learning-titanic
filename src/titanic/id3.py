@@ -108,7 +108,7 @@ class _ID3Node:
     children: dict[Any, _ID3Node] = field(default_factory=dict)
 
 
-class ID3Classifier(BaseEstimator, ClassifierMixin):
+class ID3Classifier(ClassifierMixin, BaseEstimator):
     """Bộ phân loại Decision Tree ID3 thuần dùng Entropy và Information Gain.
 
     Parameters
