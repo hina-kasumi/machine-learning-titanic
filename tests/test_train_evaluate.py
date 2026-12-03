@@ -13,6 +13,7 @@ from titanic.data import load_train_data
 from titanic.evaluate import (
     METRIC_NAMES,
     build_id3_pipeline,
+    build_nb_pipeline,
     create_cv,
     evaluate_models,
     save_metrics_report,
@@ -46,14 +47,37 @@ def test_evaluate_models_returns_all_metrics_and_baseline() -> None:
     assert report["n_samples"] == 80
 
     id3_res = report["models"]["decision_tree_id3"]
+    nb_res = report["models"]["categorical_nb"]
     dummy_res = report["models"]["baseline_dummy_most_frequent"]
     for metric in METRIC_NAMES:
         assert metric in id3_res["metrics"]
+        assert metric in nb_res["metrics"]
         assert metric in dummy_res["metrics"]
         assert 0.0 <= id3_res["metrics"][metric]["mean"] <= 1.0
+        assert 0.0 <= nb_res["metrics"][metric]["mean"] <= 1.0
         assert len(id3_res["fold_scores"][metric]) == 3
+        assert len(nb_res["fold_scores"][metric]) == 3
 
     assert dummy_res["metrics"]["roc_auc"]["mean"] == 0.5
+
+
+def test_evaluate_models_supports_nb_pipeline_and_filtering() -> None:
+    X, y = _small_titanic_subset(80)
+    nb_pipeline = build_nb_pipeline(age_bins=3, fare_bins=3, alpha=0.5, fit_prior=True)
+    report = evaluate_models(
+        X,
+        y,
+        nb_pipeline=nb_pipeline,
+        n_splits=3,
+        random_state=42,
+        include_id3=False,
+        include_nb=True,
+    )
+
+    assert "categorical_nb" in report["models"]
+    assert "decision_tree_id3" not in report["models"]
+    assert "baseline_dummy_most_frequent" in report["models"]
+    assert 0.0 <= report["models"]["categorical_nb"]["metrics"]["accuracy"]["mean"] <= 1.0
 
 
 def test_save_metrics_report_creates_json(tmp_path: Path) -> None:
